@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تذكرتي | منصة حجز الفعاليات والترفيه</title>
+    
+    <!-- استيراد خط Cairo الاحترافي من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- استيراد Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- استيراد أيقونات Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- تخصيص إعدادات Tailwind لدعم خط Cairo والألوان -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#1e1b4b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        /* تأثيرات التذكرة الإلكترونية */
+        .ticket-cutout {
+            position: relative;
+        }
+        .ticket-cutout::before,
+        .ticket-cutout::after {
+            content: '';
+            position: absolute;
+            width: 28px;
+            height: 28px;
+            background-color: #f8fafc; /* نفس لون خلفية الصفحة */
+            border-radius: 50%;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 10;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.06);
+        }
+        .ticket-cutout::before {
+            right: -14px;
+        }
+        .ticket-cutout::after {
+            left: -14px;
+        }
+
+        /* تنسيق خاص للطباعة لإخفاء باقي الصفحة وطباعة التذكرة فقط */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #printableTicketArea, #printableTicketArea * {
+                visibility: visible;
+            }
+            #printableTicketArea {
+                position: fixed;
+                left: 50%;
+                top: 20px;
+                transform: translateX(-50%);
+                width: 100%;
+                max-width: 500px;
+                box-shadow: none !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+
+        /* تخصيص شريط التمرير */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- حاوية الإشعارات العائمة (Toast Notifications) -->
+    <div id="toastContainer" class="fixed top-5 left-5 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- الشريط العلوي (Navbar) -->
+    <header class="bg-gradient-to-l from-slate-900 via-brand-900 to-indigo-950 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+            <!-- الشعار -->
+            <div class="flex items-center gap-3 cursor-pointer" onclick="resetView()">
+                <div class="w-11 h-11 bg-gradient-to-tr from-indigo-500 to-purple-500 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                    <i data-lucide="ticket" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">تذكرتي</h1>
+                    <p class="text-xs text-indigo-200 hidden sm:block">بوابتك لأفضل الفعاليات الترفيهية</p>
+                </div>
+            </div>
+
+            <!-- أزرار التحكم العلوية -->
+            <div class="flex items-center gap-3">
+                <button onclick="openMyBookingsModal()" class="relative flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/15 px-4 py-2.5 rounded-xl font-semibold text-sm transition-all duration-200 backdrop-blur-sm">
+                    <i data-lucide="history" class="w-4 h-4 text-indigo-300"></i>
+                    <span>حجوزاتي السابقة</span>
+                    <span id="bookingsBadge" class="bg-indigo-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- القسم الترحيبي وشريط البحث والفلترة -->
+    <section class="bg-slate-900 text-white pt-8 pb-16 px-4 relative overflow-hidden">
+        <!-- تأثيرات خلفية جمالية -->
+        <div class="absolute top-0 right-1/4 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute bottom-0 left-1/4 w-80 h-80 bg-purple-600/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="max-w-5xl mx-auto text-center relative z-10">
+            <span class="inline-block py-1 px-3 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold mb-3">
+                احجز مقعدك الآن بكل سهولة وأمان
+            </span>
+            <h2 class="text-2xl sm:text-4xl font-extrabold mb-4 leading-tight">
+                اكتشف واحجز تذاكر أروع الفعاليات والعروض
+            </h2>
+            <p class="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto mb-8">
+                اختر من بين أحدث الأفلام، الحفلات الموسيقية المباشرة، المباريات الكبرى، والعروض المسرحية واستلم تذكرتك الإلكترونية فوراً.
+            </p>
+
+            <!-- شريط البحث -->
+            <div class="max-w-2xl mx-auto relative">
+                <div class="relative flex items-center">
+                    <i data-lucide="search" class="w-5 h-5 text-slate-400 absolute right-4"></i>
+                    <input type="text" id="searchInput" oninput="filterEvents()" placeholder="ابحث عن فعالية، فيلم، حفلة أو مكان..." 
+                        class="w-full bg-white text-slate-800 placeholder-slate-400 pr-12 pl-4 py-4 rounded-2xl shadow-xl focus:outline-none focus:ring-4 focus:ring-indigo-500/30 text-sm sm:text-base font-medium">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 pb-16 flex-grow w-full relative z-20">
+        
+        <!-- أزرار الفلترة حسب التصنيف -->
+        <div class="bg-white p-2 rounded-2xl shadow-md border border-slate-100 flex items-center justify-between flex-wrap gap-2 mb-8">
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto" id="categoryFilters">
+                <button onclick="setCategory('all')" data-cat="all" class="cat-btn active bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap">
+                    الكل
+                </button>
+                <button onclick="setCategory('cinema')" data-cat="cinema" class="cat-btn bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5">
+                    <span>🎬</span> سينما
+                </button>
+                <button onclick="setCategory('concert')" data-cat="concert" class="cat-btn bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5">
+                    <span>🎵</span> حفلات
+                </button>
+                <button onclick="setCategory('sports')" data-cat="sports" class="cat-btn bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5">
+                    <span>⚽</span> رياضة
+                </button>
+                <button onclick="setCategory('theater')" data-cat="theater" class="cat-btn bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5">
+                    <span>🎭</span> مسرح
+                </button>
+            </div>
+
+            <!-- زر استعادة البيانات الافتراضية (للتجربة) -->
+            <button onclick="resetDemoData()" title="إعادة ضبط المقاعد المتاحة للحالة الأصلية" class="text-xs text-slate-400 hover:text-indigo-600 flex items-center gap-1 px-3 py-2 rounded-lg hover:bg-slate-50 transition-colors mr-auto sm:mr-0">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                <span>إعادة ضبط المقاعد</span>
+            </button>
+        </div>
+
+        <!-- شبكة عرض الفعاليات -->
+        <div id="eventsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+            <!-- يتم ملء البطاقات ديناميكياً عبر JavaScript -->
+        </div>
+
+        <!-- رسالة في حال عدم وجود نتائج بحث -->
+        <div id="noResultsMessage" class="hidden text-center py-12 bg-white rounded-2xl border border-slate-200 shadow-sm mb-10">
+            <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
+                <i data-lucide="search-x" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800 mb-1">لا توجد فعاليات مطابقة لبحثك</h3>
+            <p class="text-slate-500 text-sm">جرب البحث بكلمات أخرى أو اختر تصنيفاً مختلفاً.</p>
+        </div>
+
+        <!-- قسم نموذج الحجز (يظهر عند اختيار فعالية) -->
+        <div id="bookingSection" class="hidden scroll-mt-24 transition-all duration-300">
+            <div class="bg-white rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden max-w-4xl mx-auto">
+                <!-- ترويسة نموذج الحجز -->
+                <div class="bg-gradient-to-l from-indigo-600 to-purple-700 p-6 sm:p-8 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <span id="formCategoryBadge" class="inline-block bg-white/20 backdrop-blur-sm text-xs font-bold px-3 py-1 rounded-full mb-2">التصنيف</span>
+                        <h3 id="selectedTitle" class="text-2xl font-extrabold">اسم الفعالية</h3>
+                        <p id="selectedMeta" class="text-indigo-100 text-sm mt-1 flex items-center gap-2">
+                            <i data-lucide="calendar" class="w-4 h-4"></i>
+                            <span>التاريخ والمكان</span>
+                        </p>
+                    </div>
+                    <div class="bg-white/15 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20 text-center sm:text-left shrink-0">
+                        <span class="block text-xs text-indigo-100">السعر الأساسي للتذكرة</span>
+                        <span id="ticketBasePrice" class="text-2xl font-extrabold">0 $</span>
+                    </div>
+                </div>
+
+                <!-- جسم النموذج -->
+                <div class="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    
+                    <!-- العمود الأيمن: بيانات الحجز -->
+                    <div class="lg:col-span-7 space-y-5">
+                        <h4 class="font-bold text-slate-800 text-lg border-b border-slate-100 pb-2 flex items-center gap-2">
+                            <i data-lucide="user-check" class="w-5 h-5 text-indigo-600"></i>
+                            <span>بيانات الحضور والتذاكر</span>
+                        </h4>
+
+                        <!-- الاسم بالكامل -->
+                        <div>
+                            <label for="customerName" class="block text-sm font-bold text-slate-700 mb-1.5">الاسم بالكامل <span class="text-rose-500">*</span></label>
+                            <div class="relative">
+                                <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5"></i>
+                                <input type="text" id="customerName" placeholder="مثال: أحمد محمد علي" 
+                                    class="w-full pr-10 pl-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm">
+                            </div>
+                        </div>
+
+                        <!-- رقم الهاتف -->
+                        <div>
+                            <label for="customerPhone" class="block text-sm font-bold text-slate-700 mb-1.5">رقم الهاتف <span class="text-rose-500">*</span></label>
+                            <div class="relative">
+                                <i data-lucide="phone" class="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5"></i>
+                                <input type="tel" id="customerPhone" placeholder="مثال: 01012345678" dir="ltr"
+                                    class="w-full pr-10 pl-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm text-right">
+                            </div>
+                        </div>
+
+                        <!-- اختيار فئة المقعد -->
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-2">فئة التذكرة</label>
+                            <div class="grid grid-cols-2 gap-3">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="seatTier" value="standard" checked onchange="updateTotal()" class="peer sr-only">
+                                    <div class="p-3.5 rounded-xl border-2 border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50/50 transition-all">
+                                        <div class="flex items-center justify-between mb-1">
+                                            <span class="font-bold text-sm text-slate-800">تذكرة عادية</span>
+                                            <span class="text-xs font-bold text-slate-500">السعر الأساسي</span>
+                                        </div>
+                                        <p class="text-xs text-slate-500">مقعد قياسي في المنطقة العامة</p>
+                                    </div>
+                                </label>
+
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="seatTier" value="vip" onchange="updateTotal()" class="peer sr-only">
+                                    <div class="p-3.5 rounded-xl border-2 border-slate-200 peer-checked:border-amber-500 peer-checked:bg-amber-50/50 transition-all">
+                                        <div class="flex items-center justify-between mb-1">
+                                            <span class="font-bold text-sm text-amber-700 flex items-center gap-1">
+                                                <i data-lucide="crown" class="w-3.5 h-3.5 text-amber-500"></i> VIP
+                                            </span>
+                                            <span class="text-xs font-bold text-amber-600">+15 $ / تذكرة</span>
+                                        </div>
+                                        <p class="text-xs text-slate-500">صفوف أمامية + ضيافة مجانية</p>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- التحكم في عدد التذاكر بأزرار + و - -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-sm font-bold text-slate-700">عدد التذاكر</label>
+                                <span class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                                    المتاح: <span id="availableSeats">0</span> مقعد
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-3 bg-slate-50 p-2 rounded-xl border border-slate-200 w-fit">
+                                <button type="button" onclick="changeTicketCount(-1)" class="w-10 h-10 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 flex items-center justify-center font-bold text-lg text-slate-700 shadow-sm transition-all">
+                                    -
+                                </button>
+                                <input type="number" id="ticketCount" min="1" value="1" readonly 
+                                    class="w-14 text-center font-extrabold text-lg bg-transparent focus:outline-none text-slate-800">
+                                <button type="button" onclick="changeTicketCount(1)" class="w-10 h-10 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 flex items-center justify-center font-bold text-lg text-white shadow-sm transition-all">
+                                    +
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- العمود الأيسر: ملخص الطلب والدفع -->
+                    <div class="lg:col-span-5 bg-slate-50 rounded-2xl p-6 border border-slate-200/80 flex flex-col justify-between">
+                        <div>
+                            <h4 class="font-bold text-slate-800 text-lg border-b border-slate-200 pb-3 mb-4 flex items-center gap-2">
+                                <i data-lucide="receipt" class="w-5 h-5 text-indigo-600"></i>
+                                <span>ملخص الحجز</span>
+                            </h4>
+
+                            <div class="space-y-3 text-sm">
+                                <div class="flex justify-between text-slate-600">
+                                    <span>سعر التذكرة (<span id="summaryTierName">عادية</span>):</span>
+                                    <span id="summaryUnitPrice" class="font-bold text-slate-800">0 $</span>
+                                </div>
+                                <div class="flex justify-between text-slate-600">
+                                    <span>الكمية المطلوبة:</span>
+                                    <span id="summaryCount" class="font-bold text-slate-800">1 تذكرة</span>
+                                </div>
+                                <div class="flex justify-between text-slate-600">
+                                    <span>رسوم الخدمة والضريبة:</span>
+                                    <span class="font-bold text-emerald-600">مجاناً</span>
+                                </div>
+                                <div class="border-t border-dashed border-slate-300 pt-3 mt-3 flex justify-between items-center">
+                                    <span class="font-extrabold text-base text-slate-800">الإجمالي النهائي:</span>
+                                    <span id="totalPrice" class="text-2xl font-extrabold text-indigo-600">0 $</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-6 space-y-3">
+                            <button type="button" onclick="confirmBooking()" class="w-full bg-gradient-to-l from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold py-3.5 px-6 rounded-xl shadow-lg shadow-indigo-500/30 active:scale-[0.99] transition-all flex items-center justify-center gap-2 text-base">
+                                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                                <span>تأكيد وإصدار التذكرة</span>
+                            </button>
+                            <button type="button" onclick="cancelSelection()" class="w-full bg-white hover:bg-slate-100 text-slate-600 font-semibold py-2.5 px-4 rounded-xl border border-slate-200 transition-all text-sm">
+                                إلغاء واختيار فعالية أخرى
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- قسم التذكرة الإلكترونية الاحترافية (يظهر بعد إتمام الحجز) -->
+        <div id="receiptSection" class="hidden scroll-mt-24 max-w-lg mx-auto">
+            <div class="text-center mb-6 no-print">
+                <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3 shadow-sm">
+                    <i data-lucide="check" class="w-8 h-8 stroke-[3]"></i>
+                </div>
+                <h2 class="text-2xl font-extrabold text-slate-800">تم إصدار تذكرتك بنجاح!</h2>
+                <p class="text-slate-500 text-sm mt-1">يمكنك حفظ التذكرة أو طباعتها وإبرازها عند بوابة الدخول</p>
+            </div>
+
+            <!-- بطاقة التذكرة القابلة للطباعة -->
+            <div id="printableTicketArea" class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+                <!-- الجزء العلوي من التذكرة -->
+                <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-purple-900 p-6 text-white relative">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <span class="text-xs uppercase tracking-wider text-indigo-300 font-bold block mb-1">تذكرة دخول إلكترونية • E-TICKET</span>
+                            <h3 id="recTitle" class="text-xl font-extrabold leading-snug">اسم الفعالية</h3>
+                        </div>
+                        <span id="recTierBadge" class="bg-amber-400 text-slate-900 text-xs font-extrabold px-3 py-1 rounded-full shrink-0">
+                            عادية
+                        </span>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-3 text-xs text-indigo-100 bg-white/10 p-3 rounded-xl backdrop-blur-sm">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="calendar" class="w-4 h-4 text-indigo-300 shrink-0"></i>
+                            <span id="recDate">التاريخ</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="map-pin" class="w-4 h-4 text-indigo-300 shrink-0"></i>
+                            <span id="recLocation">المكان</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- فاصل التذكرة المقصوص -->
+                <div class="ticket-cutout border-b-2 border-dashed border-slate-200 my-0"></div>
+
+                <!-- تفاصيل الحامل والباركود -->
+                <div class="p-6 bg-white">
+                    <div class="grid grid-cols-2 gap-y-4 gap-x-6 text-sm mb-6">
+                        <div>
+                            <span class="block text-xs text-slate-400 mb-0.5">اسم حامل التذكرة</span>
+                            <strong id="recName" class="text-slate-800 font-bold text-base">الاسم</strong>
+                        </div>
+                        <div>
+                            <span class="block text-xs text-slate-400 mb-0.5">رقم الهاتف</span>
+                            <strong id="recPhone" class="text-slate-800 font-bold" dir="ltr">01000000000</strong>
+                        </div>
+                        <div>
+                            <span class="block text-xs text-slate-400 mb-0.5">عدد التذاكر</span>
+                            <strong id="recCount" class="text-indigo-600 font-extrabold">1 تذكرة</strong>
+                        </div>
+                        <div>
+                            <span class="block text-xs text-slate-400 mb-0.5">الإجمالي المدفوع</span>
+                            <strong id="recTotal" class="text-emerald-600 font-extrabold text-base">0 $</strong>
+                        </div>
+                    </div>
+
+                    <!-- قسم رمز QR ورقم الحجز -->
+                    <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex items-center justify-between gap-4">
+                        <div>
+                            <span class="block text-xs text-slate-400 mb-1">رقم المرجع / الحجز</span>
+                            <div class="flex items-center gap-2">
+                                <code id="bookingId" class="text-base sm:text-lg font-extrabold text-slate-800 tracking-wider">TKT-00000</code>
+                                <button onclick="copyBookingId()" title="نسخ رقم الحجز" class="no-print text-indigo-600 hover:bg-indigo-100 p-1.5 rounded-lg transition-colors">
+                                    <i data-lucide="copy" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <span class="text-[11px] text-slate-400 mt-1 block">صالح للدخول لمرة واحدة فقط</span>
+                        </div>
+
+                        <!-- رمز QR مولد بصرياً عبر SVG -->
+                        <div id="qrCodeBox" class="w-20 h-20 bg-white p-1.5 rounded-xl border border-slate-200 shrink-0 flex items-center justify-center">
+                            <!-- يتم توليد SVG ديناميكياً -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- أزرار الإجراءات أسفل التذكرة -->
+            <div class="mt-6 flex flex-col sm:flex-row gap-3 no-print">
+                <button onclick="window.print()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 text-sm">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>طباعة / حفظ PDF</span>
+                </button>
+                <button onclick="bookAnotherTicket()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 text-sm">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>حجز تذكرة أخرى</span>
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- تذييل الصفحة (Footer) -->
+    <footer class="bg-white border-t border-slate-200 py-6 text-center text-sm text-slate-500 no-print">
+        <div class="max-w-7xl mx-auto px-4">
+            <p>© 2026 منصة <strong>تذكرتي</strong> لحجز التذاكر والفعاليات. جميع الحقوق محفوظة.</p>
+        </div>
+    </footer>
+
+    <!-- نافذة منبثقة لعرض سجل الحجوزات السابقة (Modal) -->
+    <div id="myBookingsModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-fade-in">
+            <!-- رأس النافذة -->
+            <div class="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="ticket" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-lg text-slate-800">سجل حجوزاتي السابقة</h3>
+                        <p class="text-xs text-slate-500">جميع التذاكر التي قمت بحجزها على هذا الجهاز</p>
+                    </div>
+                </div>
+                <button onclick="closeMyBookingsModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-500 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- قائمة الحجوزات -->
+            <div id="bookingsHistoryList" class="p-5 sm:p-6 overflow-y-auto space-y-4 flex-grow">
+                <!-- يتم ملؤها بالجافاسكريبت -->
+            </div>
+
+            <!-- تذييل النافذة -->
+            <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center">
+                <button id="clearHistoryBtn" onclick="clearBookingHistory()" class="text-xs text-rose-600 hover:underline font-semibold">
+                    مسح السجل بالكامل
+                </button>
+                <button onclick="closeMyBookingsModal()" class="bg-slate-800 text-white px-5 py-2 rounded-xl text-sm font-bold hover:bg-slate-900 transition-colors">
+                    إغلاق
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // البيانات الافتراضية الأساسية للفعاليات مع إثرائها بالتفاصيل
+        const defaultEvents = [
+            { 
+                id: 1, 
+                title: "فيلم الأكشن: المهمة الأخيرة", 
+                category: "cinema",
+                categoryLabel: "سينما",
+                icon: "🎬",
+                gradient: "from-blue-600 to-indigo-700",
+                date: "الخميس، 20 ديسمبر • 09:00 م",
+                location: "سينما آيماكس - مول العرب",
+                price: 15, 
+                totalSeats: 50,
+                seats: 50 
+            },
+            { 
+                id: 2, 
+                title: "حفل موسيقي: نجوم الغد", 
+                category: "concert",
+                categoryLabel: "حفلة موسيقية",
+                icon: "🎵",
+                gradient: "from-purple-600 to-pink-600",
+                date: "الجمعة، 21 ديسمبر • 08:30 م",
+                location: "مسرح المنارة - التجمع",
+                price: 25, 
+                totalSeats: 20,
+                seats: 20 
+            },
+            { 
+                id: 3, 
+                title: "مباراة كرة قدم: القمة", 
+                category: "sports",
+                categoryLabel: "رياضة",
+                icon: "⚽",
+                gradient: "from-emerald-600 to-teal-700",
+                date: "السبت، 22 ديسمبر • 07:00 م",
+                location: "ستاد القاهرة الدولي",
+                price: 30, 
+                totalSeats: 100,
+                seats: 100 
+            },
+            { 
+                id: 4, 
+                title: "مسرحية كوميدية: ضحك في ضحك", 
+                category: "theater",
+                categoryLabel: "مسرح",
+                icon: "🎭",
+                gradient: "from-amber-500 to-orange-600",
+                date: "الأحد، 23 ديسمبر • 08:00 م",
+                location: "مسرح الهوسابير - وسط البلد",
+                price: 10, 
+                totalSeats: 40,
+                seats: 0 // نفدت التذاكر كما في الكود الأصلي
+            }
+        ];
+
+        // مفاتيح التخزين المحلي LocalStorage
+        const STORAGE_EVENTS_KEY = 'tazkirati_events_v1';
+        const STORAGE_BOOKINGS_KEY = 'tazkirati_bookings_v1';
+
+        // حالة التطبيق
+        let events = [];
+        let bookingsHistory = [];
+        let selectedEvent = null;
+        let currentCategory = 'all';
+        const VIP_EXTRA_PRICE = 15;
+
+        // تهيئة التطبيق عند التحميل
+        document.addEventListener('DOMContentLoaded', () => {
+            loadStateFromStorage();
+            renderEvents();
+            updateBookingsBadge();
+            lucide.createIcons();
+        });
+
+        // تحميل البيانات من LocalStorage أو استخدام الافتراضية
+        function loadStateFromStorage() {
+            const savedEvents = localStorage.getItem(STORAGE_EVENTS_KEY);
+            const savedBookings = localStorage.getItem(STORAGE_BOOKINGS_KEY);
+
+            if (savedEvents) {
+                events = JSON.parse(savedEvents);
+            } else {
+                events = JSON.parse(JSON.stringify(defaultEvents));
+                saveEventsToStorage();
+            }
+
+            if (savedBookings) {
+                bookingsHistory = JSON.parse(savedBookings);
+            }
+        }
+
+        function saveEventsToStorage() {
+            localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(events));
+        }
+
+        function saveBookingsToStorage() {
+            localStorage.setItem(STORAGE_BOOKINGS_KEY, JSON.stringify(bookingsHistory));
+            updateBookingsBadge();
+        }
+
+        // نظام الإشعارات الأنيق (Toast) بدلاً من alert
+        function showToast(message, type = 'error') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                error: 'bg-rose-600 text-white border-rose-700',
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                info: 'bg-slate-800 text-white border-slate-900'
+            };
+
+            const icons = {
+                error: 'alert-circle',
+                success: 'check-circle',
+                info: 'info'
+            };
+
+            toast.className = `${styles[type]} pointer-events-auto flex items-center gap-3 px-4 py-3.5 rounded-2xl shadow-xl border text-sm font-bold transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type]}" class="w-5 h-5 shrink-0"></i>
+                <span>${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            // تأثير الظهور
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // الإخفاء التلقائي بعد 3.5 ثانية
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // تغيير التصنيف النشط
+        function setCategory(cat) {
+            currentCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-btn active bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 shadow-sm';
+                } else {
+                    btn.className = 'cat-btn bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5';
+                }
+            });
+            filterEvents();
+        }
+
+        // فلترة وعرض الفعاليات
+        function filterEvents() {
+            const query = document.getElementById('searchInput').value.trim().toLowerCase();
+            const filtered = events.filter(ev => {
+                const matchesCat = currentCategory === 'all' || ev.category === currentCategory;
+                const matchesQuery = ev.title.toLowerCase().includes(query) || 
+                                     ev.location.toLowerCase().includes(query) ||
+                                     ev.categoryLabel.toLowerCase().includes(query);
+                return matchesCat && matchesQuery;
+            });
+            renderEvents(filtered);
+        }
+
+        // عرض بطاقات الفعاليات
+        function renderEvents(listToRender = events) {
+            const container = document.getElementById('eventsContainer');
+            const noResults = document.getElementById('noResultsMessage');
+            container.innerHTML = '';
+
+            if (listToRender.length === 0) {
+                noResults.classList.remove('hidden');
+                return;
+            } else {
+                noResults.classList.add('hidden');
+            }
+
+            listToRender.forEach(event => {
+                const isSoldOut = event.seats === 0;
+                const isSelected = selectedEvent && selectedEvent.id === event.id;
+                const availabilityPercent = Math.round((event.seats / event.totalSeats) * 100);
+                
+                // تحديد لون شريط التقدم حسب نسبة المقاعد
+                let progressColor = 'bg-emerald-500';
+                if (availabilityPercent <= 25) progressColor = 'bg-rose-500';
+                else if (availabilityPercent <= 50) progressColor = 'bg-amber-500';
+
+                const card = document.createElement('div');
+                card.className = `group bg-white rounded-3xl border-2 transition-all duration-300 overflow-hidden flex flex-col justify-between ${
+                    isSoldOut 
+                        ? 'border-slate-200 opacity-75 cursor-not-allowed' 
+                        : isSelected 
+                            ? 'border-indigo-600 ring-4 ring-indigo-500/15 shadow-xl -translate-y-1 cursor-pointer' 
+                            : 'border-slate-100 hover:border-indigo-300 hover:shadow-xl hover:-translate-y-1 cursor-pointer shadow-sm'
+                }`;
+
+                card.innerHTML = `
+                    <div>
+                        <!-- غلاف البطاقة العلوي -->
+                        <div class="h-32 bg-gradient-to-br ${event.gradient} p-5 relative flex flex-col justify-between text-white">
+                            <div class="flex justify-between items-center">
+                                <span class="bg-black/25 backdrop-blur-md text-xs font-bold px-3 py-1 rounded-full">
+                                    ${event.categoryLabel}
+                                </span>
+                                <span class="text-3xl filter drop-shadow">${event.icon}</span>
+                            </div>
+                            ${isSoldOut ? `
+                                <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center">
+                                    <span class="bg-rose-600 text-white font-extrabold px-4 py-1.5 rounded-full text-sm shadow-lg transform -rotate-6 border border-rose-400">
+                                        نفدت التذاكر بالكامل
+                                    </span>
+                                </div>
+                            ` : ''}
+                        </div>
+
+                        <!-- تفاصيل البطاقة -->
+                        <div class="p-5">
+                            <h3 class="font-extrabold text-lg text-slate-800 mb-3 group-hover:text-indigo-600 transition-colors line-clamp-1" title="${event.title}">
+                                ${event.title}
+                            </h3>
+                            
+                            <div class="space-y-2 text-xs text-slate-500 mb-4">
+                                <div class="flex items-center gap-2">
+                                    <i data-lucide="calendar" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+                                    <span>${event.date}</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <i data-lucide="map-pin" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+                                    <span class="truncate">${event.location}</span>
+                                </div>
+                            </div>
+
+                            <!-- شريط حالة المقاعد -->
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                                <div class="flex justify-between text-xs font-bold mb-1.5">
+                                    <span class="text-slate-600">المقاعد المتاحة</span>
+                                    <span class="${isSoldOut ? 'text-rose-600' : 'text-slate-800'}">${event.seats} / ${event.totalSeats}</span>
+                                </div>
+                                <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                                    <div class="${progressColor} h-2 rounded-full transition-all duration-500" style="width: ${availabilityPercent}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- تذييل البطاقة والسعر -->
+                    <div class="px-5 py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between">
+                        <div>
+                            <span class="block text-[11px] text-slate-400">سعر التذكرة</span>
+                            <span class="text-xl font-extrabold text-indigo-600">${event.price} $</span>
+                        </div>
+                        <button type="button" ${isSoldOut ? 'disabled' : ''} 
+                            class="px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                                isSoldOut 
+                                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed' 
+                                    : isSelected
+                                        ? 'bg-emerald-600 text-white shadow-sm'
+                                        : 'bg-indigo-600 group-hover:bg-indigo-700 text-white shadow-sm'
+                            }">
+                            ${isSoldOut ? 'مكتمل' : isSelected ? 'مُختارة ✓' : 'احجز الآن'}
+                        </button>
+                    </div>
+                `;
+
+                if (!isSoldOut) {
+                    card.onclick = () => selectEvent(event);
+                }
+
+                container.appendChild(card);
+            });
+
+            lucide.createIcons();
+        }
+
+        // اختيار فعالية وفتح نموذج الحجز
+        function selectEvent(event) {
+            selectedEvent = event;
+            
+            // إخفاء التذكرة السابقة إن وجدت وإظهار الفورم
+            document.getElementById('receiptSection').classList.add('hidden');
+            const bookingSection = document.getElementById('bookingSection');
+            bookingSection.classList.remove('hidden');
+
+            // تعبئة بيانات الفعالية في النموذج
+            document.getElementById('formCategoryBadge').innerText = `${event.icon} ${event.categoryLabel}`;
+            document.getElementById('selectedTitle').innerText = event.title;
+            document.getElementById('selectedMeta').innerHTML = `
+                <i data-lucide="calendar" class="w-4 h-4"></i>
+                <span>${event.date} — ${event.location}</span>
+            `;
+            document.getElementById('ticketBasePrice').innerText = `${event.price} $`;
+            document.getElementById('availableSeats').innerText = event.seats;
+            
+            // إعادة ضبط العداد وفئة المقعد
+            const countInput = document.getElementById('ticketCount');
+            countInput.value = 1;
+            countInput.max = event.seats;
+            document.querySelector('input[name="seatTier"][value="standard"]').checked = true;
+
+            updateTotal();
+            filterEvents(); // لتحديث الإطار المحدد حول البطاقة
+            lucide.createIcons();
+
+            // تمرير سلس إلى نموذج الحجز
+            bookingSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // التحكم في عدد التذاكر بأزرار + و -
+        function changeTicketCount(delta) {
+            if (!selectedEvent) return;
+            const input = document.getElementById('ticketCount');
+            let current = parseInt(input.value) || 1;
+            let next = current + delta;
+
+            if (next < 1) {
+                showToast('الحد الأدنى للحجز هو تذكرة واحدة.', 'info');
+                return;
+            }
+            if (next > selectedEvent.seats) {
+                showToast(`عذراً، المتاح حالياً ${selectedEvent.seats} مقعد فقط!`, 'error');
+                return;
+            }
+
+            input.value = next;
+            updateTotal();
+        }
+
+        // تحديث حساب الإجمالي في ملخص الحجز
+        function updateTotal() {
+            if (!selectedEvent) return;
+            const count = parseInt(document.getElementById('ticketCount').value) || 1;
+            const tier = document.querySelector('input[name="seatTier"]:checked').value;
+            
+            const unitPrice = tier === 'vip' ? selectedEvent.price + VIP_EXTRA_PRICE : selectedEvent.price;
+            const total = count * unitPrice;
+
+            document.getElementById('summaryTierName').innerText = tier === 'vip' ? 'VIP مميزة' : 'عادية';
+            document.getElementById('summaryUnitPrice').innerText = `${unitPrice} $`;
+            document.getElementById('summaryCount').innerText = `${count} ${count === 1 ? 'تذكرة' : count === 2 ? 'تذكرتان' : 'تذاكر'}`;
+            document.getElementById('totalPrice').innerText = `${total} $`;
+        }
+
+        // تأكيد الحجز وإصدار التذكرة
+        function confirmBooking() {
+            if (!selectedEvent) return;
+
+            const name = document.getElementById('customerName').value.trim();
+            const phone = document.getElementById('customerPhone').value.trim();
+            const count = parseInt(document.getElementById('ticketCount').value);
+            const tier = document.querySelector('input[name="seatTier"]:checked').value;
+
+            // التحقق الذكي من المدخلات
+            if (name.length < 3) {
+                showToast('الرجاء إدخال الاسم بالكامل (3 أحرف على الأقل).', 'error');
+                document.getElementById('customerName').focus();
+                return;
+            }
+            if (!/^[0-9+\-\s]{8,15}$/.test(phone)) {
+                showToast('الرجاء إدخال رقم هاتف صحيح.', 'error');
+                document.getElementById('customerPhone').focus();
+                return;
+            }
+            if (count < 1 || count > selectedEvent.seats) {
+                showToast('عدد التذاكر المطلوب غير متاح.', 'error');
+                return;
+            }
+
+            // خصم المقاعد وحفظ الحالة
+            const eventIndex = events.findIndex(e => e.id === selectedEvent.id);
+            events[eventIndex].seats -= count;
+            saveEventsToStorage();
+
+            // حساب السعر النهائي
+            const unitPrice = tier === 'vip' ? selectedEvent.price + VIP_EXTRA_PRICE : selectedEvent.price;
+            const totalPaid = count * unitPrice;
+            const bookingCode = "TKT-" + Math.floor(100000 + Math.random() * 900000);
+
+            // إنشاء سجل الحجز
+            const newBooking = {
+                id: bookingCode,
+                eventTitle: selectedEvent.title,
+                eventDate: selectedEvent.date,
+                eventLocation: selectedEvent.location,
+                customerName: name,
+                customerPhone: phone,
+                tier: tier === 'vip' ? 'VIP مميزة' : 'عادية',
+                isVip: tier === 'vip',
+                count: count,
+                total: totalPaid,
+                bookedAt: new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            };
+
+            bookingsHistory.unshift(newBooking);
+            saveBookingsToStorage();
+
+            // عرض التذكرة الإلكترونية
+            displayTicket(newBooking);
+
+            // تحديث البطاقات وإخفاء الفورم
+            selectedEvent = null;
+            document.getElementById('bookingSection').classList.add('hidden');
+            filterEvents();
+            showToast('تم تأكيد حجزك وإصدار التذكرة بنجاح!', 'success');
+        }
+
+        // عرض بيانات التذكرة في قسم الإيصال
+        function displayTicket(booking) {
+            document.getElementById('bookingId').innerText = booking.id;
+            document.getElementById('recTitle').innerText = booking.eventTitle;
+            document.getElementById('recDate').innerText = booking.eventDate;
+            document.getElementById('recLocation').innerText = booking.eventLocation;
+            document.getElementById('recName').innerText = booking.customerName;
+            document.getElementById('recPhone').innerText = booking.customerPhone;
+            document.getElementById('recCount').innerText = `${booking.count} تذكرة`;
+            document.getElementById('recTotal').innerText = `${booking.total} $`;
+
+            const badge = document.getElementById('recTierBadge');
+            if (booking.isVip) {
+                badge.innerText = '👑 VIP مميزة';
+                badge.className = 'bg-amber-400 text-slate-900 text-xs font-extrabold px-3 py-1 rounded-full shrink-0 shadow';
+            } else {
+                badge.innerText = 'تذكرة عادية';
+                badge.className = 'bg-white/20 text-white text-xs font-bold px-3 py-1 rounded-full shrink-0';
+            }
+
+            // توليد رمز QR SVG فريد بناءً على رقم الحجز
+            document.getElementById('qrCodeBox').innerHTML = generatePseudoQR(booking.id);
+
+            const receiptSection = document.getElementById('receiptSection');
+            receiptSection.classList.remove('hidden');
+            lucide.createIcons();
+            receiptSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // دالة لتوليد رسم QR Code SVG احترافي بناءً على نص رقم الحجز
+        function generatePseudoQR(seedText) {
+            let hash = 0;
+            for (let i = 0; i < seedText.length; i++) {
+                hash = ((hash << 5) - hash) + seedText.charCodeAt(i);
+                hash |= 0;
+            }
+            
+            const size = 21;
+            let rects = '';
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    // مربعات الزوايا الثابتة لـ QR Code
+                    const isTopLeft = r < 7 && c < 7;
+                    const isTopRight = r < 7 && c >= size - 7;
+                    const isBottomLeft = r >= size - 7 && c < 7;
+
+                    let fill = false;
+                    if (isTopLeft || isTopRight || isBottomLeft) {
+                        const lr = isBottomLeft ? r - (size - 7) : r;
+                        const lc = isTopRight ? c - (size - 7) : c;
+                        if (lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4)) {
+                            fill = true;
+                        }
+                    } else {
+                        // توليد نمط شبه عشوائي ثابت لكل رقم حجز
+                        const val = Math.abs(Math.sin(hash + r * 31 + c * 17));
+                        fill = val > 0.48;
+                    }
+
+                    if (fill) {
+                        rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#1e293b"/>`;
+                    }
+                }
+            }
+            return `<svg viewBox="0 0 ${size} ${size}" class="w-full h-full" shape-rendering="crispEdges">${rects}</svg>`;
+        }
+
+        // نسخ رقم الحجز للحافظة
+        function copyBookingId() {
+            const code = document.getElementById('bookingId').innerText;
+            const tempInput = document.createElement('input');
+            tempInput.value = code;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(`تم نسخ رقم الحجز: ${code}`, 'info');
+        }
+
+        // حجز تذكرة أخرى دون مسح حالة المقاعد
+        function bookAnotherTicket() {
+            document.getElementById('receiptSection').classList.add('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // إلغاء اختيار الفعالية
+        function cancelSelection() {
+            selectedEvent = null;
+            document.getElementById('bookingSection').classList.add('hidden');
+            filterEvents();
+        }
+
+        // تحديث عداد الحجوزات في الشريط العلوي
+        function updateBookingsBadge() {
+            document.getElementById('bookingsBadge').innerText = bookingsHistory.length;
+        }
+
+        // فتح نافذة سجل الحجوزات السابقة
+        function openMyBookingsModal() {
+            const modal = document.getElementById('myBookingsModal');
+            const listContainer = document.getElementById('bookingsHistoryList');
+            const clearBtn = document.getElementById('clearHistoryBtn');
+
+            listContainer.innerHTML = '';
+
+            if (bookingsHistory.length === 0) {
+                clearBtn.classList.add('hidden');
+                listContainer.innerHTML = `
+                    <div class="text-center py-10">
+                        <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
+                            <i data-lucide="ticket" class="w-8 h-8"></i>
+                        </div>
+                        <h4 class="font-bold text-slate-700">لا توجد حجوزات سابقة</h4>
+                        <p class="text-xs text-slate-400 mt-1">عند إتمام أي حجز سيظهر هنا للرجوع إليه في أي وقت.</p>
+                    </div>
+                `;
+            } else {
+                clearBtn.classList.remove('hidden');
+                bookingsHistory.forEach((b, index) => {
+                    const item = document.createElement('div');
+                    item.className = 'bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-indigo-300 transition-colors';
+                    item.innerHTML = `
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-xs font-extrabold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md">${b.id}</span>
+                                <span class="text-[11px] text-slate-400">${b.bookedAt}</span>
+                            </div>
+                            <h4 class="font-bold text-slate-800 text-sm">${b.eventTitle}</h4>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                ${b.customerName} • ${b.count} تذكرة (${b.tier}) • <strong class="text-emerald-600">${b.total} $</strong>
+                            </p>
+                        </div>
+                        <button onclick="viewPastTicket(${index})" class="bg-white hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 font-bold text-xs px-4 py-2 rounded-xl transition-all shrink-0 flex items-center justify-center gap-1.5">
+                            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                            <span>عرض التذكرة</span>
+                        </button>
+                    `;
+                    listContainer.appendChild(item);
+                });
+            }
+
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeMyBookingsModal() {
+            document.getElementById('myBookingsModal').classList.add('hidden');
+        }
+
+        // إعادة عرض تذكرة من السجل
+        function viewPastTicket(index) {
+            const booking = bookingsHistory[index];
+            closeMyBookingsModal();
+            document.getElementById('bookingSection').classList.add('hidden');
+            displayTicket(booking);
+        }
+
+        // مسح سجل الحجوزات
+        function clearBookingHistory() {
+            bookingsHistory = [];
+            saveBookingsToStorage();
+            openMyBookingsModal();
+            showToast('تم مسح سجل الحجوزات.', 'info');
+        }
+
+        // إعادة ضبط المقاعد المتاحة للحالة الافتراضية
+        function resetDemoData() {
+            events = JSON.parse(JSON.stringify(defaultEvents));
+            saveEventsToStorage();
+            selectedEvent = null;
+            document.getElementById('bookingSection').classList.add('hidden');
+            filterEvents();
+            showToast('تمت إعادة ضبط المقاعد المتاحة إلى وضعها الأصلي.', 'success');
+        }
+
+        // العودة للعرض الرئيسي
+        function resetView() {
+            setCategory('all');
+            document.getElementById('searchInput').value = '';
+            filterEvents();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
